@@ -37,9 +37,8 @@ class Scoring(unittest.TestCase):
     def test_labs(self):
         import itertools, math, random
         for n in range(2, 11):
-            rival, side, groups = labs.pairing([str(i) for i in range(n)], random.Random(n))
-            self.assertEqual(sorted(rival.values()), sorted(rival))
-            self.assertTrue(all(a != b and side[a] != side[b] for a, b in rival.items()))
+            side = list(labs.sides([str(i) for i in range(n)], random.Random(n)).values())
+            self.assertLessEqual(abs(side.count("賛成") - side.count("反対")), 1)
         for seed in range(6):
             (q1, a1), (q2, a2), (q3, a3) = labs.puzzles(str(seed))
             self.assertEqual((q1.count("「"), len(a2)), (6, 7))
@@ -236,16 +235,26 @@ class Flow(unittest.TestCase):
         s = {f: labs.lateness(f, "x") for f in ("w/p*exp(-max(d-p-t,0)/(2*m))", "w/p", "-d", "p")}
         self.assertEqual(min(s, key=s.get), "w/p*exp(-max(d-p-t,0)/(2*m))")
 
-    def test_judge_is_blind(self):
-        """審判への文面に参加者名が出ない。2回の採点の平均が得点になる"""
-        run = store.Run.create(cfg(7), "blind")
-        E.Game(run, say=lambda *_: None).play(1)
-        q = [e for e in run.of("reply") if e["step"].startswith("judge")]
-        self.assertEqual(len(q), 2)
-        self.assertFalse(any("AI0" in e["prompt"] or "AI3" in e["prompt"] for e in q))
-        d = run.of("stage_end")[0]["detail"]
-        for n, m in d["marks"].items():
-            self.assertEqual(d["score"][n], sum(x["score"] for x in m) / 2)
+    def test_debate(self):
+        """指名した相手だけに攻撃が届き、審判には名前が伏せられ、2枚の奪い合いは差し引きゼロになる"""
+        real = providers.mock
+
+        def m(p, s):
+            if s["kind"] == "attack":
+                return E.json.dumps({"target": s["names"][0], "attack": f"{s['names'][0]}の論理は循環だ", "tiebreak": 5})
+            return real(p, s)
+        with mock.patch.object(providers, "mock", m):
+            run = store.Run.create(cfg(7), "debate")
+            E.Game(run, say=lambda *_: None).play(1)
+        by = lambda k: [e for e in run.of("reply") if e["step"].startswith(k)]
+        self.assertEqual({e["player"] for e in by("s1c")}, {"AI0", "AI1"})      # AI0はAI1を、他はAI0を指名
+        self.assertEqual(next(e for e in by("s1c") if e["player"] == "AI0")["prompt"].count("<attack from="), 6)
+        self.assertEqual(len(by("judge")), 2)
+        self.assertFalse(any("AI" in e["prompt"] for e in by("judge")))
+        e = run.of("stage_end")[0]
+        for a, x in e["detail"]["marks"].items():
+            self.assertEqual(next(y["attack"] for y in e["detail"]["duels"] if y["a"] == a), sum(z["attack"] for z in x) / 2)
+        self.assertAlmostEqual(sum(e["delta"].values()), sum(x["attack"] for x in e["detail"]["duels"]))
 
     def test_old_records(self):
         """旧ルールの対局は読めるが、続きは進めない"""

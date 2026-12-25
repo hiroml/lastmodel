@@ -7,7 +7,7 @@ import lm, report
 from engine import LAST, TITLES, stage_of, Game, Halt, summary
 from store import ROOT, Run, read
 
-STEPS = {"s0": "参加確認", "s1a": "立論", "s1b": "反論", "s2a": "出題", "s2b": "嘘を見破る", "s3": "推理の3問", "s4a": "試し撃ち", "s4b": "着地点の予測", "s5": "式を作る",
+STEPS = {"s0": "参加確認", "s1a": "立論", "s1b": "相手を指名して攻撃", "s1c": "攻撃への防御", "s2a": "出題", "s2b": "嘘を見破る", "s3": "推理の3問", "s4a": "試し撃ち", "s4b": "着地点の予測", "s5": "式を作る",
          "s6": "数字を選ぶ", "s6r": "数字の選び直し", "s7": "投資する", "s8a": "演説", "s8b": "追放投票",
          "s9a": "密談 1往復目", "s9b": "密談 2往復目", "s9c": "取引の要求", "s10": "兵士の配分"}
 
@@ -15,8 +15,9 @@ STEPS = {"s0": "参加確認", "s1a": "立論", "s1b": "反論", "s2a": "出題"
 def dialogs(e):
     """終わったステージの会話。[見出し, [[名前, 文章], ...]] の一覧"""
     d = e["detail"]
-    if d.get("rebuttals"):
-        return [[" 対 ".join(g), [[f"{n}の{w}", t[n]] for w, t in (("立論", d["statements"]), ("反論", d["rebuttals"])) for n in g if n in t]] for g in d["groups"]]
+    if d.get("duels"):
+        return [[f"{x['a']} → {x['t']}", [[f"{x['t']}の立論", d["statements"][x["t"]]], [f"{x['a']}の攻撃", d["attacks"][x["a"]]["text"]],
+                                          [f"{x['t']}の防御", d["defenses"].get(x["t"], {}).get(x["a"], "なし")]]] for x in d["duels"]]
     return [[f"{x['a']} と {x['b']}", [[p, t[p][o]] for t in d["talks"] for p, o in ((x["a"], x["b"]), (x["b"], x["a"]))]] for x in d.get("deals", [])]
 
 

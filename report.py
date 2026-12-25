@@ -32,13 +32,12 @@ def build(run):
         if kind(e) == "trial":
             L += ["### 演説"] + [f"- **{p}**: {t}" for p, t in d["speeches"].items()]
         if kind(e) == "debate":
-            L += ["### 討論"]
-            for n in d["statements"]:
-                L.append(f"- **{n}** (立場: {d['side'][n]})")
-                L.append(f"  - 立論: {d['statements'][n]}")
-                if n in d["rebuttals"]:
-                    L.append(f"  - {d['target'][n]}への反論: {d['rebuttals'][n]}")
-                    L += [f"  - 採点 {m['score']}点: {m['reason']}" for m in d["marks"][n]]
+            L += ["### 立論"] + [f"- **{n}** ({d['side'][n]}): {t}" for n, t in d["statements"].items()] + ["", "### 攻防"]
+            for x in d["duels"]:
+                L.append(f"- **{x['a']} → {x['t']}** (攻撃{x['attack']:g}点、防御{x['defense']:g}点)")
+                L.append(f"  - 攻撃: {d['attacks'][x['a']]['text']}")
+                L.append(f"  - 防御: {d['defenses'].get(x['t'], {}).get(x['a'], 'なし')}")
+                L += [f"  - 採点 攻{m['attack']} 防{m['defense']}: {m['reason']}" for m in d["marks"][x["a"]]]
         if kind(e) == "puzzle":
             L += ["### 問題"] + [quote(q) + f"\n>\n> 正解: {a}\n" for q, a in zip(d["questions"], d["correct"])]
             L += [f"- **{n}**: {a['q1']} / {a['q2']} / {a['q3']}" for n, a in d["answers"].items()]

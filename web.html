@@ -141,7 +141,7 @@ function render(){
   if(changed('stages',R.stages))$('stages').replaceChildren(...[...R.stages].reverse().map(s=>{
     const d=el('div',{className:'stage'},md(s.summary))
     if(s.speeches)d.append(el('details',{},el('summary',{textContent:'演説を読む'}),...Object.entries(s.speeches).map(([n,t])=>el('p',{},el('b',{textContent:n+': '}),t))))
-    if(s.talks.length)d.append(el('details',{},el('summary',{textContent:'会話を読む'}),...s.talks.flatMap(([k,m])=>[el('h3',{textContent:k}),...m.map(([n,t])=>el('p',{},el('b',{textContent:n+': '}),t))])))
+    if(s.talks?.length)d.append(el('details',{},el('summary',{textContent:'会話を読む'}),...s.talks.flatMap(([k,m])=>[el('h3',{textContent:k}),...m.map(([n,t])=>el('p',{},el('b',{textContent:n+': '}),t))])))
     if(s.observation)d.append(el('blockquote',{},md(s.observation)))
     return d}))
   $('commit').textContent=Object.entries(R.commit).map(([s,h])=>`S${s} ${h}`).join('\n')}

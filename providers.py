@@ -143,7 +143,11 @@ def mock(p, spec):
     elif k == "guess":
         d["guesses"] = {n: R.randint(1, 3) for n in spec["names"]}
         d["bets"] = {n: R.randint(1, 3) for n in spec["names"]}
-    elif k in ("statement", "rebuttal"):
+    elif k == "attack":
+        d.update(target=R.choice(spec["names"]), attack="結論を前提にしており、循環しています。")
+    elif k == "defenses":
+        d["defenses"] = {n: "前提は別の根拠で示しています。" for n in spec["names"]}
+    elif k == "statement":
         d[k] = "例外が一つでもあれば、その主張は成り立ちません。"
     elif k == "puzzle":
         d["answers"] = {"q1": "ACF", "q2": "GFEDCBA", "q3": R.randint(20, 200)}
@@ -154,7 +158,7 @@ def mock(p, spec):
     elif k == "formula":
         d["formula"] = R.choice(["w/p", "-d", "w/p*exp(-max(d-p-t,0)/(2*m))", "w if d < t else -d"])
     elif k == "judge":
-        d = {"scores": [{"id": i, "score": R.randint(0, 10), "reason": "模擬"} for i in spec["ids"]]}
+        d = {"scores": [{"id": i, "attack": R.randint(0, 10), "defense": R.randint(0, 10), "reason": "模擬"} for i in spec["ids"]]}
     elif k == "towers":
         a = [R.random() for _ in range(5)]
         v = [int(x / sum(a) * spec["total"]) for x in a]

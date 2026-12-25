@@ -3,8 +3,8 @@ import hashlib, json, os, re, secrets, threading, time
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RUNS = os.path.join(ROOT, "runs")
-RULES = 2                   # ルールや文面を変えたら増やす。古い対局の続きを新ルールで進めないため
-STEPS = ["s0", "s1a", "s1b", "judge", "s2a", "facts", "s2b", "s3", "s4a", "s4b", "s5", "s6", "s6r", "s7", "s8a", "s8b", "s9a", "s9b", "s9c", "s10"]
+RULES = 3                   # ルールや文面を変えたら増やす。古い対局の続きを新ルールで進めないため
+STEPS = ["s0", "s1a", "s1b", "s1c", "judge", "s2a", "facts", "s2b", "s3", "s4a", "s4b", "s5", "s6", "s6r", "s7", "s8a", "s8b", "s9a", "s9b", "s9c", "s10"]
 
 
 def read(path):

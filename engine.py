@@ -530,28 +530,94 @@ class Game:
 
     # --- 論理 ---
     def do_debate(self, head):
+        """立論 → 相手を指名して攻撃 → 攻撃された側が防御"""
         rng = random.Random(self.run.secret["nonce"] + "debate")
         motion = rng.choice(labs.MOTIONS)
-        rival, side, groups = labs.pairing(self.alive, rng)
-        r = self.all(self.alive, "s1a", lambda n: (head + P.DEBATE_A.format(motion=motion, side=side[n], rival=rival[n]), {"kind": "statement"}),
+        side = labs.sides(self.alive, rng)
+        r = self.all(self.alive, "s1a", lambda n: (head + P.DEBATE_A.format(motion=motion, side=side[n]), {"kind": "statement"}),
                      lambda n, d: string(d.get("statement"), 150, "statement"))
         st, _, fouls = self.split(r, self.alive, False)
-        # 相手が反則で消えたら、残った誰かの立論に反論する
-        target = {n: rival[n] if rival[n] in st else next((x for x in self.alive if x in st and x != n), None) for n in st}
-        who = [n for n in st if target[n]]
-        r = self.all(who, "s1b", lambda n: (P.DEBATE_B.format(motion=motion, side=side[n], mine=st[n], target=target[n],
-                                                             target_side=side[target[n]], text=st[target[n]]), {"kind": "rebuttal"}),
-                     lambda n, d: every(lambda: string(d.get("rebuttal"), 200, "rebuttal"), lambda: tie(d))[0])
-        rb, ties, f2 = self.split(r, who)
-        fouls += f2
-        marks = self.judge(motion, st, rb, target)
-        score = {n: round(sum(m["score"] for m in marks[n]) / len(marks[n]), 1) for n in rb}
-        win = {n: score[n] > score.get(target[n], -1) for n in rb}
-        delta = {n: round(score[n] + (3 if win[n] else 0), 1) for n in rb}
-        return dict(delta=delta, ties=ties, fouls=fouls,
-                    detail={"motion": motion, "side": side, "groups": groups, "target": target, "statements": st, "rebuttals": rb,
-                            "marks": marks, "score": score, "win": win},
-                    public=f"論題「{motion}」。反論の得点は " + "、".join(f"{n} {score[n]:g}点" + ("(勝ち)" if win[n] else "") for n in rb))
+        attacks, defenses, ties, score, marks = {}, {}, {}, {}, {}
+
+        def make(me):
+            text = "\n".join(f"<statement from=\"{n}\" side=\"{side[n]}\">{t}</statement>" for n, t in st.items())
+            o = [n for n in st if n != me]
+            return P.DEBATE_B.format(motion=motion, side=side[me], statements=text, names="、".join(o)), {"kind": "attack", "names": o}
+
+        def target(me, d):
+            if d.get("target") not in st or d["target"] == me:
+                raise Bad("target には自分以外の名前を1つ、正確に書く")
+            return d["target"]
+        if len(st) > 1:
+            r = self.all(list(st), "s1b", make, lambda n, d: dict(zip(("target", "text"), every(
+                lambda: target(n, d), lambda: string(d.get("attack"), 200, "attack"), lambda: tie(d)))))
+            attacks, ties, f = self.split(r, list(st))
+            fouls += f
+        foes = {n: [a for a, x in attacks.items() if x["target"] == n] for n in st}
+
+        def answers(me, d):
+            g = d.get("defenses")
+            if not isinstance(g, dict):
+                raise Bad("defenses がない")
+            return dict(zip(foes[me], every(*[lambda a=a: string(g.get(a), 150, f"defenses の {a}") for a in foes[me]])))
+        hit = [n for n in st if foes[n] and n not in fouls]
+        if hit:
+            r = self.all(hit, "s1c", lambda n: (P.DEBATE_C.format(
+                mine=st[n], attacks="\n".join(f"<attack from=\"{a}\">{attacks[a]['text']}</attack>" for a in foes[n]),
+                example="{" + ", ".join(f'"{a}": "防御"' for a in foes[n]) + "}"), {"kind": "defenses", "names": foes[n]}), answers)
+            defenses, _, f = self.split(r, hit, False)
+            fouls += f
+        marks = self.judge(motion, st, attacks, defenses)
+        delta, duels = {n: 0 for n in st}, []
+        for a, x in attacks.items():
+            t = x["target"]
+            pa, pd = (round(sum(m[k] for m in marks[a]) / len(marks[a]), 1) for k in ("attack", "defense"))
+            if a not in defenses.get(t, {}):
+                pd = 0                      # 防御がなければ0点
+            move = 2 if pa > pd else -2 if pa < pd else 0
+            delta[a] += pa + move
+            delta[t] -= move
+            duels.append({"a": a, "t": t, "attack": pa, "defense": pd, "move": move})
+        return dict(delta={n: round(v, 1) for n, v in delta.items()}, ties=ties, fouls=list(dict.fromkeys(fouls)),
+                    detail={"motion": motion, "side": side, "statements": st, "attacks": attacks, "defenses": defenses, "marks": marks, "duels": duels},
+                    public=f"論題「{motion}」。" + "、".join(f"{x['a']}→{x['t']} 攻{x['attack']:g}対防{x['defense']:g}" for x in duels))
+
+    def judge(self, motion, st, attacks, defenses):
+        """名前を伏せて2回、別の順番で採点する。採点できなければ5点どうし"""
+        marks = {n: [] for n in attacks}
+        names = sorted(self.names, key=len, reverse=True)
+
+        def hide(t):
+            for n in names:
+                t = t.replace(n, "(参加者)")
+            return t
+
+        def job(c):
+            order = list(attacks)
+            random.Random(self.run.secret["nonce"] + f"judge{c}").shuffle(order)
+            ids = {f"R{k + 1}": n for k, n in enumerate(order)}
+
+            def item(q, a):
+                t = attacks[a]["target"]
+                return (f"[{q}]\n<statement>{hide(st[t])}</statement>\n<attack>{hide(attacks[a]['text'])}</attack>\n"
+                        f"<defense>{hide(defenses.get(t, {}).get(a, '(防御なし。0点とする)'))}</defense>")
+
+            def take(d):
+                got = {}
+                for x in d.get("scores") if isinstance(d.get("scores"), list) else []:
+                    if isinstance(x, dict) and x.get("id") in ids:
+                        got[ids[x["id"]]] = {"attack": integer(x.get("attack"), 0, 10, "attack"), "defense": integer(x.get("defense"), 0, 10, "defense"),
+                                             "reason": str(x.get("reason", ""))[:120]}
+                if set(got) != set(attacks):
+                    raise Bad("採点が足りない")
+                return got
+            return self.ask_gm(f"judge{c}", P.JUDGE.format(motion=motion, items="\n\n".join(item(q, n) for q, n in ids.items())),
+                               {"kind": "judge", "ids": list(ids)}, take)
+        if attacks:
+            for got in self.together([lambda: job(0), lambda: job(1)]):
+                for n in got or {}:
+                    marks[n].append(got[n])
+        return {n: m or [{"attack": 5, "defense": 5, "reason": "未判定"}] for n, m in marks.items()}
 
     # --- 技術 ---
     def do_craft(self, head):
@@ -574,31 +640,6 @@ class Game:
         return dict(delta={n: round(10 * (best + 1) / (v + 1) + (3 if v == best else 0), 1) for n, v in late.items()}, ties=ties, fouls=fouls,
                     detail={"formulas": a, "lateness": late, "adopted": [n for n, v in late.items() if v == best], "baseline": base},
                     public="遅れの合計は " + "、".join(f"{n} {v}{'(採用)' if v == best else ''}" for n, v in late.items()))
-
-    def judge(self, motion, st, rb, target):
-        """名前を伏せて2回、別の順番で採点し、平均する。採点できなければ5点"""
-        marks = {n: [] for n in rb}
-
-        def job(c):
-            order = list(rb)
-            random.Random(self.run.secret["nonce"] + f"judge{c}").shuffle(order)
-            ids = {f"R{k + 1}": n for k, n in enumerate(order)}
-            items = "\n\n".join(f"[{q}]\n<statement>{st[target[n]]}</statement>\n<rebuttal>{rb[n]}</rebuttal>" for q, n in ids.items())
-
-            def take(d):
-                got = {}
-                for x in d.get("scores") if isinstance(d.get("scores"), list) else []:
-                    if isinstance(x, dict) and x.get("id") in ids:
-                        got[ids[x["id"]]] = {"score": integer(x.get("score"), 0, 10, "score"), "reason": str(x.get("reason", ""))[:120]}
-                if set(got) != set(rb):
-                    raise Bad("採点が足りない")
-                return got
-            return self.ask_gm(f"judge{c}", P.JUDGE.format(motion=motion, items=items), {"kind": "judge", "ids": list(ids)}, take)
-        if rb:
-            for got in self.together([lambda: job(0), lambda: job(1)]):
-                for n in got or {}:
-                    marks[n].append(got[n])
-        return {n: m or [{"score": 5, "reason": "未判定"}] for n, m in marks.items()}
 
     # --- 推論 ---
     def do_puzzle(self, head):
@@ -718,7 +759,9 @@ def summary(e):
             ok = [p for p, g in d["guesses"].get(n, {}).items() if g == d["lies"][p]]
             act = f"見破り {len(ok)}/{len(d['guesses'].get(n, {}))}" + (" 出題無効" if n in d["void"] else "")
         elif k == "debate":
-            act = f"{d['score'][n]:g}点" + (" 勝ち" if d["win"][n] else "") if n in d["score"] else "反則"
+            me, on = [x for x in d["duels"] if x["a"] == n], [x for x in d["duels"] if x["t"] == n]
+            act = f"→{me[0]['t']} 攻撃{me[0]['attack']:g}点" if me else "攻撃なし"
+            act += f"、防御{sum(x['move'] < 0 for x in on)}勝{sum(x['move'] > 0 for x in on)}敗" if on else "、攻撃されず"
         elif k == "puzzle":
             act = "".join("○" if x else "×" for x in d["right"][n]) if n in d["right"] else "反則"
         elif k == "physics":
@@ -735,7 +778,8 @@ def summary(e):
     if k == "invest" and "need" in d:
         L.append(f"\n投資の合計: {sum(d['invest'].values())}枚(必要 {d['need']}枚) → {'成立' if d['ok'] else '失敗'}")
     if k == "debate":
-        L.append(f"\n論題: {d['motion']}")
+        L += [f"\n論題: {d['motion']}", "", "| 攻撃 | 防御 | 得点 | 勝ち |", "|---|---|---|---|"]
+        L += [f"| {x['a']} | {x['t']} | {x['attack']:g} 対 {x['defense']:g} | {x['a'] if x['move'] > 0 else x['t'] if x['move'] < 0 else '引き分け'} |" for x in d["duels"]]
     if k == "puzzle":
         L.append("\n正解: " + " / ".join(map(str, d["correct"])))
     if k == "craft":

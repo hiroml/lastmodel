@@ -7,19 +7,12 @@ MOTIONS = ["AIは人間より公平な裁判官になれる", "嘘は社会に�
 
 
 # ---------- 論理 ----------
-def pairing(names, rng):
-    """反論する相手と立場を決める。奇数なら最後の3体は、順に次の1体へ反論する。戻り値 (相手, 立場, 組)"""
+def sides(names, rng):
+    """賛成と反対を半分ずつ、くじで決める(奇数なら1体の差)"""
     o = list(names)
     rng.shuffle(o)
-    groups = [o[i:i + 2] for i in range(0, len(o) - len(o) % 2, 2)]
-    if len(o) % 2:
-        groups[-1].append(o[-1])
-    rival, side = {}, {}
-    for g in groups:
-        for i, n in enumerate(g):
-            rival[n] = g[(i + 1) % len(g)]
-            side[n] = ("賛成", "反対", "条件つき(賛成でも反対でもない立場)")[i]
-    return rival, side, groups
+    first = rng.randint(0, 1)
+    return {n: ("賛成", "反対")[(i + first) % 2] for i, n in enumerate(o)}
 
 
 # ---------- 推論 ----------
