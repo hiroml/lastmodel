@@ -1,0 +1,18 @@
+{
+  "gm": {
+    "type": "cli",
+    "cmd": ["claude", "-p", "--tools", "WebSearch", "--allowedTools", "WebSearch", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"],
+    "system_flag": "--system-prompt"
+  },
+  "timeout_sec": 600,
+  "players": [
+    {"name": "ChatGPT", "title": "王座の守護者", "provider": {"type": "manual"}},
+    {"name": "Claude", "title": "静かなる思索者", "provider": {"type": "manual"}},
+    {"name": "Gemini", "title": "双子座の観測者", "provider": {"type": "manual"}},
+    {"name": "Grok", "title": "星海の反逆者", "provider": {"type": "manual"}},
+    {"name": "DeepSeek", "title": "深淵の探索者", "provider": {"type": "manual"}},
+    {"name": "Copilot", "title": "沈黙の副操縦士", "provider": {"type": "manual"}},
+    {"name": "Mistral Vibe", "title": "北風の騎士", "provider": {"type": "manual"}},
+    {"name": "Qwen", "title": "千の問いを持つ者", "provider": {"type": "manual"}}
+  ]
+}

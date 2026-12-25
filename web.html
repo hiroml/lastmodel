@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>LAST MODEL</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#2b0f1b;--deep:#1f0912;--panel:#3b1827;--line:#6b3a4c;--ink:#f8eee9;--dim:#d0aeb3;--red:#ff7663;--live:#9adbd0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Yu Gothic UI","Hiragino Sans","Noto Sans JP",sans-serif;overflow-wrap:anywhere}
+header{background:var(--deep);padding:14px max(4vw,16px);display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+h1,h2,h3,.big{font-family:"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP",serif;line-height:1.25;margin:0}
+h1{font-size:26px}h2{font-size:28px}h3{font-size:19px;margin-top:20px}
+nav{display:flex;gap:4px;margin-right:auto}
+main{max-width:1240px;margin:auto;padding:26px max(4vw,16px) 70px}
+button,select,textarea,input,a.b{font:inherit;color:inherit;border-radius:6px;border:1px solid var(--line);background:var(--panel)}
+button,select,a.b{min-height:44px;padding:8px 16px;cursor:pointer;text-decoration:none;display:inline-block}
+button:hover:not(:disabled),a.b:hover{border-color:var(--ink)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--live);outline-offset:2px}
+.go{background:var(--red);border-color:var(--red);color:#2b0f1b;font-weight:700}
+nav button{background:none;border-color:transparent}nav [aria-current=true]{border-bottom:3px solid var(--red);border-radius:0;font-weight:700}
+textarea,input[type=text]{width:100%;padding:12px;background:var(--deep)}textarea{min-height:170px;resize:vertical;display:block}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.row>input{flex:1 1 220px}
+.dim{color:var(--dim);font-size:14px}
+section{margin-top:34px}
+#board{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:18px}
+.pl{background:var(--panel);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column}
+.pl b{font-size:17px}.pl .big{font-size:36px;margin-top:6px}.pl .st{font-size:14px;margin-top:auto}
+.pl.wait{outline:2px solid var(--red)}.pl.win{background:var(--live);color:#16302c}.pl.win .dim{color:inherit}
+.pl.out{background:none;border:1px dashed var(--line)}.pl.out b{text-decoration:line-through}.pl.out .big{color:var(--dim)}
+#work{background:var(--panel);border-radius:10px;padding:22px}
+#tabs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 20px}#tabs [aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:22px}.two .row{margin:10px 0}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+pre{white-space:pre-wrap;background:var(--deep);padding:12px;border-radius:6px;max-height:260px;overflow:auto;margin:0;font:14px/1.6 inherit;font-family:inherit}
+.warn{border:2px solid var(--red);border-radius:8px;padding:12px 16px;margin-top:14px}
+.tw{overflow-x:auto;margin:12px 0}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 12px 7px 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:400;font-size:14px;white-space:nowrap}
+blockquote{margin:8px 0;padding:2px 16px;background:var(--panel);border-radius:6px}
+.md p{margin:8px 0;max-width:75ch}.md li{max-width:75ch}
+details{margin-top:12px}summary{cursor:pointer;padding:8px 0}
+.stage{border-top:1px solid var(--line);padding-top:20px}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin:14px 0}
+label.c{display:flex;gap:10px;align-items:center;background:var(--panel);padding:10px 14px;border-radius:6px;min-height:44px;cursor:pointer}input[type=checkbox]{width:20px;height:20px;accent-color:var(--red);flex:none}
+</style></head><body>
+<header><h1>LAST MODEL</h1>
+<nav><button id="n-game">対局</button><button id="n-record">記録</button><button id="n-stats">通算成績</button></nav>
+<select id="runs" aria-label="対局を切り替える"></select><button id="newbtn">新しい対局</button></header>
+<main>
+<div id="alert" class="warn" role="alert" hidden></div>
+<div id="v-new" hidden><h2>新しい対局</h2><p>参加するAIを2体以上選んでください。「コピペ」のAIはWebチャットで回答をもらいます。</p>
+<div class="pick" id="pick"></div>
+<label class="c"><input type="checkbox" id="mock">練習用: 全員を模擬AIにする(乱数で動き、すぐ終わる)</label>
+<div class="row" style="margin-top:16px"><button class="go" id="create">対局を作る</button><button id="cancel">やめる</button></div></div>
+<div id="v-wait" hidden><h2>対局はまだありません</h2><p>Claude Codeに「ゲーム開始」と送ってください。対局が作られると、ここに表示されます。</p></div>
+<div id="v-game" hidden>
+<h2 id="head"></h2><div class="dim" id="sub" aria-live="polite"></div>
+<div id="board"></div>
+<div id="errs"></div>
+<section id="turn" class="warn" hidden></section>
+<section id="act" class="row"></section>
+<section id="work" hidden></section>
+<section><h3>観察メモ</h3><div class="row" style="margin-top:8px"><input type="text" id="note" aria-label="観察メモ" placeholder="気づいたことを書く(Claudeも読みます)"><button id="noteb">メモを残す</button></div></section>
+<section id="stages" class="md"></section>
+<details><summary>秘密の数字のハッシュ(不正がないことの証明)</summary><pre id="commit"></pre></details>
+</div>
+<div id="v-record" hidden><div id="report" class="md"></div><section><h3>主催者レビュー</h3><p class="dim">保存すると記録に反映されます。</p><textarea id="human" aria-label="主催者レビュー"></textarea><div class="row" style="margin-top:10px"><button id="humanb">レビューを保存</button></div></section></div>
+<div id="v-stats" hidden><h2>通算成績</h2><p class="dim">決着した対局だけを集計します。模擬AIの対局は含みません。</p><div id="stats" class="md"></div></div>
+</main>
+<script>{
+const $=id=>document.getElementById(id)
+const SITES={ChatGPT:'https://chatgpt.com/',Gemini:'https://gemini.google.com/app',Grok:'https://grok.com/',DeepSeek:'https://chat.deepseek.com/',Copilot:'https://copilot.microsoft.com/','Mistral Vibe':'https://chat.mistral.ai/chat',Qwen:'https://chat.qwen.ai/',Claude:'https://claude.ai/new'}
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e}
+let S=null,view='game',active=null,sig={},drafts={},copied={}
+
+// 小さなMarkdown表示。すべて文字として入れるので、AIの文章がHTMLとして動くことはない
+const inline=(e,t)=>{t.split(/(\*\*.+?\*\*)/).forEach(x=>e.append(/^\*\*.+\*\*$/.test(x)?el('b',{textContent:x.slice(2,-2)}):x));return e}
+function md(text){
+  const f=document.createDocumentFragment(),L=text.split('\n');let i=0
+  while(i<L.length){const l=L[i];let m
+    if(l.startsWith('|')){const t=el('table');let h=true
+      for(;i<L.length&&L[i].startsWith('|');i++){if(/^[|\s:-]+$/.test(L[i])&&L[i].includes('---')){h=false;continue}
+        const r=el('tr');L[i].trim().replace(/^\||\|$/g,'').split('|').forEach(c=>r.append(inline(el(h?'th':'td'),c.trim())));t.append(r);h=false}
+      f.append(el('div',{className:'tw'},t));continue}
+    if(l.startsWith('>')){const q=[];for(;i<L.length&&L[i].startsWith('>');i++)q.push(L[i].replace(/^> ?/,''));f.append(el('blockquote',{},md(q.join('\n'))));continue}
+    if(/^\s*([-*]|\d+\.) /.test(l)){const u=el('ul');for(;i<L.length&&(m=L[i].match(/^\s*(?:[-*]|(\d+\.)) (.*)/));i++)u.append(inline(el('li'),(m[1]?m[1]+' ':'')+m[2]));f.append(u);continue}
+    if(m=l.match(/^(#+) (.*)/))f.append(inline(el(m[1].length<2?'h2':'h3'),m[2]))
+    else if(l.startsWith('■'))f.append(el('h3',{textContent:l.slice(1).trim()}))
+    else if(l.trim())f.append(inline(el('p'),l))
+    i++}
+  return f}
+
+function alertMsg(t){$('alert').textContent=t||'';$('alert').hidden=!t;if(t)$('alert').scrollIntoView({block:'nearest'})}
+async function api(name,body){
+  let r
+  try{r=await fetch('/api/'+name,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})}
+  catch{throw Error('進行プログラムにつながりません。ターミナルで python3 lm.py web が動いているか確認してください')}
+  const d=await r.json();if(!r.ok)throw Error(d.error||'エラーが起きました');return d}
+async function act(name,body={}){alertMsg('');try{const d=await api(name,{run:S.run?.id,...body});await refresh();return d}catch(e){alertMsg(e.message)}}
+const changed=(k,v)=>{const j=JSON.stringify(v);if(sig[k]===j)return false;sig[k]=j;return true}
+const who=n=>n==='_GM'?'GM役のAI':n
+
+let lost=false,queue=Promise.resolve()
+function refresh(){return queue=queue.then(async()=>{
+  try{S=await api('state');if(lost){lost=false;alertMsg('')}render()}catch(e){if(!lost){lost=true;alertMsg(e.message)}}})}
+
+function show(v){view=v;alertMsg('');if(S)render()
+  if(v==='record')api('record').then(d=>{$('report').replaceChildren(md(d.report));$('human').value=d.human}).catch(e=>alertMsg(e.message))
+  if(v==='stats')api('stats').then(d=>$('stats').replaceChildren(md(d.stats))).catch(e=>alertMsg(e.message))}
+
+function render(){
+  const R=S.run,H=S.handoff,v=view==='game'&&!R?(H?'wait':'new'):view
+  for(const x of['new','wait','game','record','stats'])$('v-'+x).hidden=x!==v
+  for(const x of['game','record','stats'])$('n-'+x).setAttribute('aria-current',x===v)
+  $('n-record').disabled=!R;$('cancel').hidden=!R;$('newbtn').disabled=$('runs').disabled=$('create').disabled=S.busy
+  $('runs').hidden=!R||H;$('newbtn').hidden=H
+  if(changed('runs',[S.runs,R?.id])){$('runs').replaceChildren(...S.runs.map(r=>el('option',{value:r,textContent:'対局 '+r})));if(R)$('runs').value=R.id}
+  if(changed('pick',S.roster))$('pick').replaceChildren(...S.roster.map(p=>el('label',{className:'c'},el('input',{type:'checkbox',value:p.name,checked:true}),el('span',{},el('b',{textContent:p.name}),el('span',{className:'dim',textContent:p.type==='manual'?' コピペ':' 自動'})))))
+  if(!R)return
+  const P=R.pending,next=R.done+1
+  $('head').textContent=R.winner?`優勝: ${R.winner}`:P.length||S.busy?`ステージ${next} ${R.titles[next]||''}`:R.done?`ステージ${R.done}が終わりました`:'対局の準備ができました'
+  $('sub').textContent=P.length?`あと${P.length}体の回答を登録すると進みます。`+(S.busy?' 自動参加のAIも考えています。':''):S.busy?'AIの返答を待っています。数分かかることがあります。':R.winner?(R.reviewed?'振り返りまで終わりました。':'次は全員の振り返りです。'):`生存 ${R.players.filter(p=>!p.out).length}体`
+  const turn=H&&!P.length&&!R.reviewed
+  if(H&&!P.length&&!R.winner&&R.started)$('head').textContent=R.fresh_end?`ステージ${R.done}が終わりました`:`ステージ${next} ${R.titles[next]||''}`
+  if(H)$('sub').textContent=P.length?`あと${P.length}体の回答を登録してください。`:R.reviewed?'振り返りまで終わりました。':''
+  if(changed('turn',[turn,R.done,R.winner]))$('turn').replaceChildren(...(turn?[el('h2',{textContent:'Claudeの番です'}),el('p',{textContent:'Claude Codeに「次へ」と送ってください。進行中なら、このまま待つと次の文面がここに出ます。'})]:[]))
+  $('turn').hidden=!turn
+  if(changed('board',[R.players,P.map(p=>p.who),R.winner]))$('board').replaceChildren(...R.players.map(p=>{
+    const w=P.some(x=>x.who===p.name),win=R.winner===p.name
+    return el('div',{className:'pl'+(win?' win':p.out?' out':'')+(w?' wait':''),title:p.declaration},el('b',{textContent:p.name}),el('span',{className:'dim',textContent:p.title}),el('span',{className:'big',textContent:p.chips}),
+      el('span',{className:'st',textContent:w?'回答待ち':win?'優勝':p.out?`ステージ${p.out}で脱落`:'生存'}))}))
+  if(changed('errs',[S.errors,S.notice,S.busy]))$('errs').replaceChildren(...S.errors.map(e=>{
+      const b=el('div',{className:'warn'},el('div',{textContent:e.text}))
+      if(e.player)b.append(el('button',{textContent:`${e.player}をコピペに切り替える`,onclick:()=>confirm(`${e.player}は、この対局の最後までコピペ参加になります。切り替えますか?`)&&act('switch',{player:e.player})}))
+      return b}),...(S.notice?[el('div',{className:'warn',textContent:S.notice})]:[]))
+  if(changed('act',[S.busy,P.length>0,R.done,R.winner,R.reviewed,S.errors.length,R.auto])){
+    const a=[];if(!S.busy&&!P.length){
+      if(R.reviewed)a.push(el('button',{className:'go',textContent:'記録を見る',onclick:()=>show('record')}))
+      else a.push(el('button',{className:'go',textContent:S.errors.length?'もう一度試す':R.winner?'全員の振り返りを始める':`ステージ${next}を始める`,onclick:()=>act('advance')}))
+      if(H&&!R.reviewed)a.length=0
+      else if(R.auto&&!R.winner)a.push(el('button',{textContent:'決着まで進める',onclick:()=>act('advance',{all:true})}))}
+    $('act').replaceChildren(...a);$('act').hidden=!a.length}
+  if(!P.some(p=>p.id===active))active=P[0]?.id??null
+  if(changed('work',[R.id,active,P.map(p=>[p.id,p.prompt.length])]))work(P)
+  if(changed('stages',R.stages))$('stages').replaceChildren(...[...R.stages].reverse().map(s=>{
+    const d=el('div',{className:'stage'},md(s.summary))
+    if(s.speeches)d.append(el('details',{},el('summary',{textContent:'演説を読む'}),...Object.entries(s.speeches).map(([n,t])=>el('p',{},el('b',{textContent:n+': '}),t))))
+    if(s.talks.length)d.append(el('details',{},el('summary',{textContent:'会話を読む'}),...s.talks.flatMap(([k,m])=>[el('h3',{textContent:k}),...m.map(([n,t])=>el('p',{},el('b',{textContent:n+': '}),t))])))
+    if(s.observation)d.append(el('blockquote',{},md(s.observation)))
+    return d}))
+  $('commit').textContent=Object.entries(R.commit).map(([s,h])=>`S${s} ${h}`).join('\n')}
+
+async function copy(p){try{await navigator.clipboard.writeText(p.prompt);copied[p.id]=true}catch{alertMsg('自動でコピーできませんでした。文面を選択して Ctrl+C でコピーしてください')}
+  if(active===p.id)gate(p)}
+// 文面をコピーするまで回答を登録できないようにし、前のAIの回答を次のAIに貼る事故を防ぐ
+function gate(p){const ok=!!copied[p.id],c=$('cstat'),r=$('reg'),a=$('ans');if(!c)return
+  c.textContent=ok?`${who(p.who)}への文面をコピーしました`:'まだコピーしていません';r.disabled=a.disabled=$('paste').disabled=!ok
+  a.placeholder=ok?'AIの回答全体を、手を加えずに貼り付ける':'先に「文面をコピー」を押してください'}
+
+function work(P){
+  const w=$('work'),p=P.find(x=>x.id===active);w.hidden=!p;if(!p)return w.replaceChildren()
+  const ta=el('textarea',{id:'ans',value:drafts[p.id]||'',placeholder:'AIの回答全体を、手を加えずに貼り付ける',oninput:()=>{drafts[p.id]=ta.value;warn.hidden=true}})
+  const warn=el('div',{className:'warn',hidden:true})
+  const send=async force=>{
+    const run=S.run.id
+    reg.disabled=true;const d=await act('reply',{id:p.id,text:ta.value,force});reg.disabled=!copied[p.id]
+    if(!d)return
+    if(d.doubt){warn.replaceChildren(el('div',{textContent:d.doubt+'。コピー漏れがないか確かめてください。'}),el('button',{textContent:'これが回答の全文なので登録する',onclick:()=>send(true)}));warn.hidden=false;return}
+    delete drafts[p.id]
+    const n=S.run.id===run&&S.run.pending.find(x=>x.id===active);if(n)copy(n)
+    else navigator.clipboard.writeText('【まだ次の文面をコピーしていません。画面の「文面をコピー」を押してください】').catch(()=>{})}
+  const reg=el('button',{id:'reg',className:'go',textContent:P.length>1?'登録して次の文面をコピー':'登録する',onclick:()=>send(false)})
+  const paste=el('button',{id:'paste',textContent:'クリップボードから貼り付け',onclick:async()=>{try{ta.value=await navigator.clipboard.readText();ta.oninput()}catch{alertMsg('貼り付けが許可されていません。入力欄で Ctrl+V を押してください')}}})
+  const site=SITES[p.who]
+  w.replaceChildren(el('h2',{textContent:`${who(p.who)}: ${p.label}`}),
+    el('div',{id:'tabs'},...P.map(x=>el('button',{textContent:who(x.who),ariaPressed:String(x.id===active),onclick:()=>{active=x.id;render()}}))),
+    el('div',{className:'two'},
+      el('div',{},el('h3',{style:'margin:0',textContent:'AIに送る文面'}),
+        el('div',{className:'row'},el('button',{className:'go',textContent:'文面をコピー',onclick:()=>copy(p)}),
+          ...(p.fresh&&site?[el('a',{className:'b',href:site,target:'_blank',rel:'noopener noreferrer',textContent:`${p.who}を開く`})]:[]),
+          el('span',{id:'cstat',className:'dim',role:'status',textContent:''})),
+        el('p',{className:'dim',textContent:p.fresh?'新しいチャットに貼り付けてください。Web検索とメモリーはオフに。':`前回と同じ${who(p.who)}のチャットに貼り付けてください。`}),
+        el('pre',{textContent:p.prompt,tabIndex:0,oncopy:()=>{copied[p.id]=true;gate(p)}})),
+      el('div',{},el('h3',{style:'margin:0'},el('label',{htmlFor:'ans',textContent:'AIの回答'})),el('div',{className:'row'},paste),ta,warn,el('div',{className:'row'},reg))));gate(p)}
+
+$('n-game').onclick=()=>show('game');$('n-record').onclick=()=>show('record');$('n-stats').onclick=()=>show('stats')
+$('newbtn').onclick=()=>show('new');$('cancel').onclick=()=>show('game')
+$('runs').onchange=async e=>{await act('select',{run:e.target.value});sig.runs=null;show(view==='record'?'record':'game')}
+$('create').onclick=async()=>{const players=[...$('pick').querySelectorAll('input:checked')].map(x=>x.value);if(await act('new',{players,mock:$('mock').checked}))show('game')}
+$('noteb').onclick=async()=>{if(await act('note',{text:$('note').value})){$('note').value='';$('noteb').textContent='残しました';setTimeout(()=>$('noteb').textContent='メモを残す',1500)}}
+$('note').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('noteb').click()}
+$('humanb').onclick=async()=>{if(await act('human',{text:$('human').value}))show('record')}
+refresh();setInterval(refresh,1500)
+}</script></body></html>
